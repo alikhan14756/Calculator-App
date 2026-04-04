@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Glass Calculator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="bg-shapes">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        <div class="shape shape-3"></div>
+    </div>
+
+    <!-- Main Calculator -->
+    <div class="calculator">
+        <!-- Glass Display -->
+        <div class="display-glass">
+            <div class="previous" id="previous"></div>
+            <input type="text" id="display" value="0" readonly>
+        </div>
+
+        <!-- Compact Keypad -->
+        <div class="keypad">
+            <!-- Functions -->
+            <button class="btn btn-clear" onclick="clearAll()">AC</button>
+            <button class="btn btn-func" onclick="deleteLast()">⌫</button>
+            <button class="btn btn-func" onclick="toggleSign()">+/-</button>
+            <button class="btn btn-op" onclick="chooseOperation('/')">÷</button>
+
+            <!-- Numbers 7-9 -->
+            <button class="btn btn-num" onclick="appendNumber('7')">7</button>
+            <button class="btn btn-num" onclick="appendNumber('8')">8</button>
+            <button class="btn btn-num" onclick="appendNumber('9')">9</button>
+            <button class="btn btn-op" onclick="chooseOperation('*')">×</button>
+
+            <!-- Numbers 4-6 -->
+            <button class="btn btn-num" onclick="appendNumber('4')">4</button>
+            <button class="btn btn-num" onclick="appendNumber('5')">5</button>
+            <button class="btn btn-num" onclick="appendNumber('6')">6</button>
+            <button class="btn btn-op" onclick="chooseOperation('-')">−</button>
+
+            <!-- Numbers 1-3 -->
+            <button class="btn btn-num" onclick="appendNumber('1')">1</button>
+            <button class="btn btn-num" onclick="appendNumber('2')">2</button>
+            <button class="btn btn-num" onclick="appendNumber('3')">3</button>
+            <button class="btn btn-op" onclick="chooseOperation('+')">+</button>
+
+            <!-- Bottom Row -->
+            <button class="btn btn-num btn-zero" onclick="appendNumber('0')">0</button>
+            <button class="btn btn-num" onclick="appendNumber('.')">.</button>
+            <button class="btn btn-equal" onclick="calculate()">=</button>
+        </div>
+    </div>
+
+    <!-- Scientific Toggle (Hidden by default) -->
+    <button class="sci-toggle" onclick="toggleScientific()" title="Scientific Mode">⚡</button>
+
+    <!-- Scientific Keypad -->
+    <div class="scientific" id="scientific">
+        <button class="btn btn-sci" onclick="scientific('sin')">sin</button>
+        <button class="btn btn-sci" onclick="scientific('cos')">cos</button>
+        <button class="btn btn-sci" onclick="scientific('tan')">tan</button>
+        <button class="btn btn-sci" onclick="scientific('log')">log</button>
+        <button class="btn btn-sci" onclick="scientific('sqrt')">√</button>
+        <button class="btn btn-sci" onclick="scientific('pow')">x²</button>
+        <button class="btn btn-sci" onclick="scientific('pi')">π</button>
+        <button class="btn btn-sci" onclick="scientific('e')">e</button>
+    </div>
+
+    <!-- Sound Toggle -->
+    <button class="sound-toggle" onclick="toggleSound()" id="soundBtn">🔊</button>
+
+    <script>
+        // State
+        let currentOperand = '0';
+        let previousOperand = '';
+        let operation = undefined;
+        let soundEnabled = true;
+        let scientificMode = false;
+
+        // Audio Context for click sounds
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function playClick() {
+            if (!soundEnabled) return;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playSuccess() {
+            if (!soundEnabled) return;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.frequency.value = 1200;
+            oscillator.type = 'sine';
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.15);
+        }
+
+        // Display
+        const display = document.getElementById('display');
+        const previous = document.getElementById('previous');
+
+        function updateDisplay() {
+            display.value = currentOperand;
+            if (operation != null) {
+                previous.innerText = `${previousOperand} ${operation}`;
+            } else {
+                previous.innerText = '';
+            }
+            
+            // Dynamic font size based on length
+            const length = currentOperand.length;
+            if (length > 12) display.style.fontSize = '1.5rem';
+            else if (length > 9) display.style.fontSize = '2rem';
+            else display.style.fontSize = '2.5rem';
+        }
+
+        function appendNumber(num) {
+            playClick();
+            if (num === '.' && currentOperand.includes('.')) return;
+            if (currentOperand === '0' && num !== '.') {
+                currentOperand = num;
+            } else {
+                currentOperand += num;
+            }
+            updateDisplay();
+        }
+
+        function chooseOperation(op) {
+            playClick();
+            if (currentOperand === '') return;
+            if (previousOperand !== '') {
+                calculate();
+            }
+            operation = op;
+            previousOperand = currentOperand;
+            currentOperand = '';
+            updateDisplay();
+        }
+
+        function calculate() {
+            playSuccess();
+            let computation;
+            const prev = parseFloat(previousOperand);
+            const current = parseFloat(currentOperand);
+            if (isNaN(prev) || isNaN(current)) return;
+            
+            switch (operation) {
+                case '+': computation = prev + current; break;
+                case '-': computation = prev - current; break;
+                case '*': computation = prev * current; break;
+                case '/': computation = prev / current; break;
+                default: return;
+            }
+            
+            currentOperand = computation.toString();
+            operation = undefined;
+            previousOperand = '';
+            updateDisplay();
+            
+            // Visual feedback
+            display.classList.add('pulse');
+            setTimeout(() => display.classList.remove('pulse'), 300);
+        }
+
+        function clearAll() {
+            playClick();
+            currentOperand = '0';
+            previousOperand = '';
+            operation = undefined;
+            updateDisplay();
+        }
+
+        function deleteLast() {
+            playClick();
+            if (currentOperand.length === 1) {
+                currentOperand = '0';
+            } else {
+                currentOperand = currentOperand.slice(0, -1);
+            }
+            updateDisplay();
+        }
+
+        function toggleSign() {
+            playClick();
+            currentOperand = (parseFloat(currentOperand) * -1).toString();
+            updateDisplay();
+        }
+
+        // Scientific Functions
+        function toggleScientific() {
+            scientificMode = !scientificMode;
+            const sci = document.getElementById('scientific');
+            sci.classList.toggle('show');
+            playClick();
+        }
+
+        function scientific(func) {
+            playClick();
+            const num = parseFloat(currentOperand);
+            let result;
+            
+            switch(func) {
+                case 'sin': result = Math.sin(num); break;
+                case 'cos': result = Math.cos(num); break;
+                case 'tan': result = Math.tan(num); break;
+                case 'log': result = Math.log10(num); break;
+                case 'sqrt': result = Math.sqrt(num); break;
+                case 'pow': result = Math.pow(num, 2); break;
+                case 'pi': result = Math.PI; break;
+                case 'e': result = Math.E; break;
+            }
+            
+            currentOperand = result.toString();
+            updateDisplay();
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundBtn').textContent = soundEnabled ? '🔊' : '🔇';
+        }
+
+        // Keyboard Support
+        document.addEventListener('keydown', (e) => {
+            if (e.key >= '0' && e.key <= '9') appendNumber(e.key);
+            if (e.key === '.') appendNumber('.');
+            if (e.key === '+') chooseOperation('+');
+            if (e.key === '-') chooseOperation('-');
+            if (e.key === '*') chooseOperation('*');
+            if (e.key === '/') chooseOperation('/');
+            if (e.key === 'Enter' || e.key === '=') {
+                e.preventDefault();
+                calculate();
+            }
+            if (e.key === 'Backspace') deleteLast();
+            if (e.key === 'Escape') clearAll();
+        });
+
+        // Initialize
+        updateDisplay();
+    </script>
+</body>
+</html>
